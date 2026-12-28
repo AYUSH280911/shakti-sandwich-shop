@@ -1,0 +1,368 @@
+{
+  "entities": {
+    "Category": {
+      "title": "Category",
+      "description": "A food menu category at Shakti – The Sandwich Shop.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Display name of the category."
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-z0-9\\-]+$",
+          "description": "URL-safe identifier for the category."
+        },
+        "sortOrder": {
+          "type": "number",
+          "description": "Display ordering index."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether the category is visible on the customer menu."
+        }
+      },
+      "required": ["name", "slug", "sortOrder", "isActive"]
+    },
+    "MenuItem": {
+      "title": "MenuItem",
+      "description": "A food or beverage item available for ordering.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Product name."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 280,
+          "description": "Short appetizing description."
+        },
+        "categoryId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Reference ID of the category document."
+        },
+        "categoryName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Denormalized category display name."
+        },
+        "price": {
+          "type": "number",
+          "description": "Item price in INR."
+        },
+        "imageUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500,
+          "description": "Relative asset path or Firebase Storage HTTPS URL."
+        },
+        "isVeg": {
+          "type": "boolean",
+          "description": "Vegetarian dietary indicator."
+        },
+        "isPopular": {
+          "type": "boolean",
+          "description": "Whether featured in the Popular Items section."
+        },
+        "availability": {
+          "type": "string",
+          "enum": ["available", "unavailable", "sold_out"],
+          "description": "Current stock status."
+        },
+        "prepMinutes": {
+          "type": "number",
+          "description": "Estimated preparation time in minutes."
+        },
+        "isDemo": {
+          "type": "boolean",
+          "description": "Marks sample demo catalog entries."
+        },
+        "updatedAt": {
+          "type": "object",
+          "format": "timestamp",
+          "description": "Server timestamp of the last update."
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "categoryId",
+        "categoryName",
+        "price",
+        "imageUrl",
+        "isVeg",
+        "isPopular",
+        "availability",
+        "prepMinutes",
+        "isDemo",
+        "updatedAt"
+      ]
+    },
+    "DiningTable": {
+      "title": "DiningTable",
+      "description": "A physical dining table mapped to a unique QR code.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 12,
+          "pattern": "^[A-Z0-9\\-]+$",
+          "description": "Short table code such as T01."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40,
+          "description": "Human-readable table label."
+        },
+        "seats": {
+          "type": "number",
+          "description": "Seating capacity."
+        },
+        "zone": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 30,
+          "description": "Floor section such as Main Hall or Patio."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether QR ordering is active for this table."
+        }
+      },
+      "required": ["code", "label", "seats", "zone", "isActive"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "A customer food order linked to a dining table or takeaway.",
+      "type": "object",
+      "properties": {
+        "orderCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 20,
+          "pattern": "^SHK-[A-Z0-9]+$",
+          "description": "Unique human-readable order code."
+        },
+        "tableId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Dining table ID or TAKEAWAY."
+        },
+        "tableLabel": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40,
+          "description": "Display label of the table."
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40,
+          "description": "Optional short customer first name."
+        },
+        "specialInstructions": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 240,
+          "description": "Kitchen preparation notes."
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded list of up to 25 ordered items."
+        },
+        "subtotal": {
+          "type": "number",
+          "description": "Pre-tax subtotal in INR."
+        },
+        "taxAmount": {
+          "type": "number",
+          "description": "5% GST tax in INR."
+        },
+        "totalAmount": {
+          "type": "number",
+          "description": "Total payable amount in INR."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["New", "Accepted", "Preparing", "Ready", "Completed"],
+          "description": "Current order lifecycle status."
+        },
+        "dateKeyIST": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "YYYY-MM-DD date key in Asia/Kolkata timezone."
+        },
+        "hourIST": {
+          "type": "number",
+          "description": "Hour of day (0-23) in Asia/Kolkata timezone."
+        },
+        "isDemo": {
+          "type": "boolean",
+          "description": "Flags demo presentation orders."
+        },
+        "createdAt": {
+          "type": "object",
+          "format": "timestamp",
+          "description": "Server timestamp when order was placed."
+        },
+        "updatedAt": {
+          "type": "object",
+          "format": "timestamp",
+          "description": "Server timestamp of latest status transition."
+        }
+      },
+      "required": [
+        "orderCode",
+        "tableId",
+        "tableLabel",
+        "customerName",
+        "specialInstructions",
+        "items",
+        "subtotal",
+        "taxAmount",
+        "totalAmount",
+        "status",
+        "dateKeyIST",
+        "hourIST",
+        "isDemo",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Customer testimonial displayed on the storefront.",
+      "type": "object",
+      "properties": {
+        "authorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60,
+          "description": "Reviewer display name."
+        },
+        "rating": {
+          "type": "number",
+          "description": "Star rating from 1 to 5."
+        },
+        "comment": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 360,
+          "description": "Customer feedback text."
+        },
+        "dishOrdered": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80,
+          "description": "Dish referenced in the review."
+        },
+        "dateLabel": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 30,
+          "description": "Human-readable review date."
+        },
+        "isDemo": {
+          "type": "boolean",
+          "description": "Flags sample demo review."
+        }
+      },
+      "required": ["authorName", "rating", "comment", "dishOrdered", "dateLabel", "isDemo"]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Authorized kitchen or owner staff record.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120,
+          "description": "Verified Google account email."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "kitchen"],
+          "description": "RBAC role granting dashboard permissions."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Staff display name."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether access is currently active."
+        }
+      },
+      "required": ["email", "role", "displayName", "active"]
+    },
+    "MetaState": {
+      "title": "MetaState",
+      "description": "One-time operational flags such as demo seed sentinel.",
+      "type": "object",
+      "properties": {
+        "seeded": {
+          "type": "boolean",
+          "description": "Whether initial demo data has been loaded."
+        },
+        "seededAt": {
+          "type": "object",
+          "format": "timestamp",
+          "description": "Server timestamp of seeding."
+        }
+      },
+      "required": ["seeded", "seededAt"]
+    }
+  },
+  "firestore": {
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Publicly readable menu categories managed by the owner."
+    },
+    "/menuItems/{itemId}": {
+      "schema": { "$ref": "#/entities/MenuItem" },
+      "description": "Publicly readable menu catalog managed by the owner."
+    },
+    "/tables/{tableId}": {
+      "schema": { "$ref": "#/entities/DiningTable" },
+      "description": "Dining tables with QR codes."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Real-time customer orders synchronized across storefront, kitchen, and owner dashboard."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Customer reviews displayed on the storefront."
+    },
+    "/staff/{uid}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Authorized kitchen and owner staff roles."
+    },
+    "/meta/{docId}": {
+      "schema": { "$ref": "#/entities/MetaState" },
+      "description": "Operational metadata including one-time demo seed flag."
+    }
+  }
+}

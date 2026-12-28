@@ -1,0 +1,6 @@
+{
+  "name": "Shakti – The Sandwich Shop",
+  "description": "Connected restaurant technology platform for Shakti – The Sandwich Shop, Raipur. Includes customer storefront, QR table ordering, live Kitchen Display System, and Owner Analytics Dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

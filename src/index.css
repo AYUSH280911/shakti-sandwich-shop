@@ -1,0 +1,235 @@
+@import "tailwindcss";
+
+/*
+ * Colours come from the shop itself: "wall" is its grey-green wall, "wood" its counter,
+ * "saffron" and "flame" the orange of its printed menu. saffron-500 is dark enough for
+ * white text; flame is the menu's brighter orange, for black text or dark backgrounds.
+ */
+@theme {
+  --font-display: "Luckiest Guy", "Arial Black", Impact, sans-serif;
+  --font-sans: "Poppins", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+
+  --color-wall-50: #e8efec;
+  --color-wall-100: #d3deda;
+  --color-wall-200: #b4c4bf;
+  --color-wall-500: #6c7f7a;
+  --color-wall-600: #566863;
+  --color-wall-700: #43534f;
+  --color-wall-900: #232d2a;
+  --color-wood: #8a4b2a;
+  --color-flame: #f58a2e;
+
+  --color-cream-50: #f8faf9;
+  --color-cream-100: #f0f4f2;
+  --color-cream-200: #e2e9e6;
+  --color-cream-300: #cbd6d2;
+  --color-cream-400: #aebcb7;
+
+  --color-charcoal-950: #0c0f0e;
+  --color-charcoal-900: #171c1a;
+  --color-charcoal-800: #242b29;
+  --color-charcoal-700: #35403d;
+  --color-charcoal-600: #485450;
+  --color-charcoal-500: #5e6b67;
+  --color-charcoal-400: #84918d;
+
+  --color-saffron-50: #fff4ea;
+  --color-saffron-100: #ffe5d0;
+  --color-saffron-500: #c4500d;
+  --color-saffron-600: #a8430a;
+  --color-saffron-700: #85350a;
+
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: var(--color-cream-100);
+    color: var(--color-charcoal-900);
+    font-family: var(--font-sans);
+    font-synthesis: none;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    overflow-x: hidden;
+  }
+
+  /* hidden would stop the menu's sticky signs from sticking */
+  @supports (overflow: clip) {
+    body {
+      overflow-x: clip;
+    }
+  }
+
+  .font-display {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-flame);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .btn-flame, .btn-dark, .btn-wall {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    border-radius: 999px;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.2s, transform 0.25s var(--ease-out-soft);
+  }
+  .btn-flame { background: var(--color-flame); color: var(--color-charcoal-950); }
+  .btn-flame:hover { background: #ffa04d; }
+  .btn-dark { background: var(--color-charcoal-900); color: #fff; }
+  .btn-dark:hover { background: var(--color-charcoal-700); }
+  .btn-wall { border: 2px solid var(--color-wall-200); color: #fff; }
+  .btn-wall:hover { background: rgb(255 255 255 / 0.12); }
+
+  .press { transition: transform 0.25s var(--ease-out-soft), background-color 0.2s, color 0.2s; }
+  .press:active, .btn-flame:active, .btn-dark:active, .btn-wall:active { transform: scale(0.95); }
+
+  .nav-link { text-underline-offset: 6px; }
+  .nav-link:hover { text-decoration: underline; }
+
+  /* Lit from the ceiling, like the room */
+  .wall {
+    background: radial-gradient(120% 90% at 50% 0%, var(--color-wall-600), var(--color-wall-700) 75%);
+  }
+
+  .counter { scrollbar-width: none; }
+
+  /* The printed menu sets its food on orange shapes with a dashed line looping round */
+  .blob-photo { position: relative; aspect-ratio: 1; margin: 0.5rem 0.5rem 0.75rem 0; }
+  .blob-photo::before, .blob-photo::after { content: ""; position: absolute; }
+  .blob-photo::before {
+    inset: -4% -5% -6% 6%;
+    background: var(--color-flame);
+    border-radius: 62% 38% 45% 55% / 48% 60% 40% 52%;
+  }
+  .blob-photo::after {
+    inset: -5% 8% 4% -7%;
+    border: 2px dashed var(--color-charcoal-900);
+    border-radius: 45% 55% 60% 40% / 55% 42% 58% 45%;
+  }
+  .blob-photo > * {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 53% 47% 42% 58% / 55% 45% 55% 45%;
+  }
+}
+
+/* Neon: a dark glass tube, and the lit tube over it. The glow is wide faint strokes, not a blur, to stay smooth on phones */
+.neon { overflow: visible; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.neon-off { stroke: var(--color-wall-200); stroke-width: 1.6; opacity: 0.55; }
+.neon-on { opacity: 0; transition: opacity 0.35s ease-out; }
+.neon[data-lit="true"] .neon-on { opacity: 1; }
+.neon-halo { stroke: #ffdf9e; stroke-width: 11; opacity: 0.1; }
+.neon-bloom { stroke: #ffe3a8; stroke-width: 5.5; opacity: 0.28; }
+.neon-core { stroke: #fffaf0; stroke-width: 2.2; }
+
+.neon-switch-on .neon-on { animation: switch-on 0.8s linear calc(0.35s + var(--i, 0) * 0.22s) backwards; }
+.neon-pulse .neon-on { animation: neon-pulse 1.6s ease-in-out infinite; }
+.neon-faulty .neon-on { animation: neon-faulty 6s linear infinite; }
+
+.sign-button .neon { transition: transform 0.45s var(--ease-out-soft); }
+@media (hover: hover) {
+  .sign-button:hover .neon { transform: translateY(-5px) scale(1.04); }
+}
+.sign-button:active .neon { transform: scale(0.96); }
+
+@keyframes switch-on {
+  0%, 18% { opacity: 0; }
+  24% { opacity: 0.8; }
+  42% { opacity: 0.15; }
+  70%, 100% { opacity: 1; }
+}
+@keyframes neon-pulse { 50% { opacity: 0.35; } }
+@keyframes neon-faulty {
+  0%, 52%, 100% { opacity: 1; }
+  56% { opacity: 0.2; }
+  64% { opacity: 0.85; }
+  72%, 90% { opacity: 0.08; }
+}
+
+/* Movement: only transform and opacity, which the graphics chip can run without re-laying the page */
+.view-in { animation: fade-in 0.35s ease-out; }
+.rise { animation: rise 0.55s var(--ease-out-soft) calc(var(--i, 0) * 0.05s) backwards; }
+.pop { animation: pop 0.35s var(--ease-out-soft); }
+.bump { display: inline-block; animation: bump 0.35s var(--ease-out-soft); }
+.slide-up { animation: slide-up 0.45s var(--ease-out-soft); }
+
+.dialog-backdrop { animation: fade-in 0.25s ease-out; }
+.dialog-panel { animation: rise 0.4s var(--ease-out-soft); }
+.drawer-panel { animation: drawer-in 0.45s var(--ease-out-soft); }
+
+.toast-panel { pointer-events: auto; animation: rise 0.4s var(--ease-out-soft); }
+
+[data-closing="true"], [data-closing="true"] * { pointer-events: none; }
+[data-closing="true"] .toast-panel { animation: panel-out 0.24s ease-in forwards; }
+[data-closing="true"] .dialog-backdrop { animation: fade-out 0.24s ease-in forwards; }
+[data-closing="true"] .dialog-panel { animation: panel-out 0.24s ease-in forwards; }
+[data-closing="true"] .drawer-panel { animation: drawer-out 0.24s ease-in forwards; }
+
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(18px); } }
+@keyframes pop { from { opacity: 0; transform: scale(0.8); } }
+@keyframes bump { from { transform: translateY(-5px); opacity: 0.3; } }
+@keyframes slide-up { from { transform: translateY(150%); } }
+@keyframes drawer-in { from { transform: translateX(100%); } }
+@keyframes drawer-out { to { transform: translateX(100%); } }
+@keyframes panel-out { to { opacity: 0; transform: translateY(12px); } }
+
+/* The room photo eases in as it is scrolled to. Browsers without this just show it */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .reveal-photo {
+      animation: settle linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 45%;
+    }
+  }
+}
+@keyframes settle { from { transform: scale(1.18); } to { transform: scale(1); } }
+
+/* Smooth print styles for QR Table cards */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  .print-only-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    border: 1px solid #d1d5db !important;
+    box-shadow: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,329 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Phase 3: Hardened Global Helpers
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'owner@example.com';
+    }
+
+    function isOwner() {
+      return isBootstrappedAdmin() || (
+        isVerified()
+        && exists(/databases/$(database)/documents/staff/$(request.auth.uid))
+        && get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.role == 'owner'
+        && get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.active == true
+      );
+    }
+
+    function isStaff() {
+      return isBootstrappedAdmin() || (
+        isVerified()
+        && exists(/databases/$(database)/documents/staff/$(request.auth.uid))
+        && get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.active == true
+        && (
+          get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.role == 'owner'
+          || get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.role == 'kitchen'
+        )
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // Validation Blueprints (synchronized verbatim with firebase-blueprint.json)
+    // -------------------------------------------------------------------------
+    function isValidCategory(data) {
+      return data.keys().hasAll(['name', 'slug', 'sortOrder', 'isActive'])
+        && data.keys().hasOnly(['name', 'slug', 'sortOrder', 'isActive'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 40
+        && data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 40
+        && data.slug.matches('^[a-z0-9\\-]+$')
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 999
+        && data.isActive is bool;
+    }
+
+    function isValidMenuItem(data) {
+      return data.keys().hasAll([
+          'name', 'description', 'categoryId', 'categoryName', 'price',
+          'imageUrl', 'isVeg', 'isPopular', 'availability', 'prepMinutes',
+          'isDemo', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'description', 'categoryId', 'categoryName', 'price',
+          'imageUrl', 'isVeg', 'isPopular', 'availability', 'prepMinutes',
+          'isDemo', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.description is string && data.description.size() <= 280
+        && data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 64
+        && data.categoryId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.categoryName is string && data.categoryName.size() >= 1 && data.categoryName.size() <= 40
+        && data.price is number && data.price >= 1 && data.price <= 25000
+        && data.imageUrl is string && data.imageUrl.size() <= 500
+        && data.isVeg is bool
+        && data.isPopular is bool
+        && data.availability in ['available', 'unavailable', 'sold_out']
+        && data.prepMinutes is number && data.prepMinutes >= 1 && data.prepMinutes <= 180
+        && data.isDemo is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTable(data) {
+      return data.keys().hasAll(['code', 'label', 'seats', 'zone', 'isActive'])
+        && data.keys().hasOnly(['code', 'label', 'seats', 'zone', 'isActive'])
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 12
+        && data.code.matches('^[A-Z0-9\\-]+$')
+        && data.label is string && data.label.size() >= 2 && data.label.size() <= 40
+        && data.seats is number && data.seats >= 1 && data.seats <= 30
+        && data.zone is string && data.zone.size() >= 2 && data.zone.size() <= 30
+        && data.isActive is bool;
+    }
+
+    function isValidOrderItemMap(item) {
+      return item is map
+        && item.keys().hasAll(['itemId', 'name', 'price', 'quantity', 'categoryName'])
+        && item.keys().hasOnly(['itemId', 'name', 'price', 'quantity', 'categoryName'])
+        && item.itemId is string && item.itemId.size() >= 1 && item.itemId.size() <= 128
+        && item.name is string && item.name.size() >= 1 && item.name.size() <= 80
+        && item.price is number && item.price >= 1 && item.price <= 25000
+        && item.quantity is number && item.quantity >= 1 && item.quantity <= 50
+        && item.categoryName is string && item.categoryName.size() >= 1 && item.categoryName.size() <= 40;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'orderCode', 'tableId', 'tableLabel', 'customerName',
+          'specialInstructions', 'items', 'subtotal', 'taxAmount',
+          'totalAmount', 'status', 'dateKeyIST', 'hourIST', 'isDemo',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderCode', 'tableId', 'tableLabel', 'customerName',
+          'specialInstructions', 'items', 'subtotal', 'taxAmount',
+          'totalAmount', 'status', 'dateKeyIST', 'hourIST', 'isDemo',
+          'createdAt', 'updatedAt'
+        ])
+        && data.orderCode is string && data.orderCode.size() >= 6 && data.orderCode.size() <= 20
+        && data.orderCode.matches('^SHK-[A-Z0-9]+$')
+        && data.tableId is string && data.tableId.size() >= 2 && data.tableId.size() <= 20
+        && data.tableId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.tableLabel is string && data.tableLabel.size() >= 2 && data.tableLabel.size() <= 40
+        && data.customerName is string && data.customerName.size() <= 40
+        && data.specialInstructions is string && data.specialInstructions.size() <= 240
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 25
+        && isValidOrderItemMap(data.items[0])
+        && data.subtotal is number && data.subtotal > 0 && data.subtotal <= 50000
+        && data.taxAmount is number && data.taxAmount >= 0 && data.taxAmount <= 10000
+        && data.totalAmount is number && data.totalAmount > 0 && data.totalAmount <= 60000
+        && data.status in ['New', 'Accepted', 'Preparing', 'Ready', 'Completed']
+        && data.dateKeyIST is string && data.dateKeyIST.size() == 10
+        && data.dateKeyIST.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.hourIST is number && data.hourIST >= 0 && data.hourIST <= 23
+        && data.isDemo is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll(['authorName', 'rating', 'comment', 'dishOrdered', 'dateLabel', 'isDemo'])
+        && data.keys().hasOnly(['authorName', 'rating', 'comment', 'dishOrdered', 'dateLabel', 'isDemo'])
+        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 60
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() >= 10 && data.comment.size() <= 360
+        && data.dishOrdered is string && data.dishOrdered.size() <= 80
+        && data.dateLabel is string && data.dateLabel.size() >= 2 && data.dateLabel.size() <= 30
+        && data.isDemo is bool;
+    }
+
+    function isValidStaff(data) {
+      return data.keys().hasAll(['email', 'role', 'displayName', 'active'])
+        && data.keys().hasOnly(['email', 'role', 'displayName', 'active'])
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
+        && data.role in ['owner', 'kitchen']
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && data.active is bool;
+    }
+
+    function isValidMeta(data) {
+      return data.keys().hasAll(['seeded', 'seededAt'])
+        && data.keys().hasOnly(['seeded', 'seededAt'])
+        && data.seeded is bool
+        && data.seededAt is timestamp;
+    }
+
+    function isAllowedStatusTransition(oldStatus, newStatus) {
+      return (oldStatus == 'New' && newStatus == 'Accepted')
+        || (oldStatus == 'Accepted' && newStatus == 'Preparing')
+        || (oldStatus == 'Preparing' && newStatus == 'Ready')
+        || (oldStatus == 'Ready' && newStatus == 'Completed');
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId);
+      allow list: if resource.data.isActive is bool;
+      allow create: if isValidId(categoryId)
+        && isValidCategory(incoming())
+        && isOwner();
+      allow update: if isValidId(categoryId)
+        && isValidCategory(incoming())
+        && isOwner()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'slug', 'sortOrder', 'isActive']);
+      allow delete: if isValidId(categoryId) && isOwner();
+    }
+
+    match /menuItems/{itemId} {
+      allow get: if isValidId(itemId);
+      allow list: if resource.data.availability in ['available', 'unavailable', 'sold_out'];
+      allow create: if isValidId(itemId)
+        && isValidMenuItem(incoming())
+        && incoming().updatedAt == request.time
+        && isOwner()
+        && exists(/databases/$(database)/documents/categories/$(incoming().categoryId));
+      allow update: if isValidId(itemId)
+        && isValidMenuItem(incoming())
+        && incoming().updatedAt == request.time
+        && isOwner()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'description', 'categoryId', 'categoryName', 'price',
+          'imageUrl', 'isVeg', 'isPopular', 'availability', 'prepMinutes',
+          'isDemo', 'updatedAt'
+        ]);
+      allow delete: if isValidId(itemId) && isOwner();
+    }
+
+    match /tables/{tableId} {
+      allow get: if isValidId(tableId);
+      allow list: if resource.data.isActive is bool;
+      allow create: if isValidId(tableId)
+        && isValidTable(incoming())
+        && isOwner();
+      allow update: if isValidId(tableId)
+        && isValidTable(incoming())
+        && isOwner()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'label', 'seats', 'zone', 'isActive']);
+      allow delete: if isValidId(tableId) && isOwner();
+    }
+
+    match /orders/{orderId} {
+      // Exact-ID get allowed so QR diners can track their own live order status without signing in
+      allow get: if isValidId(orderId);
+      // Bulk list strictly restricted to verified kitchen/owner staff
+      allow list: if resource.data.isDemo is bool && isStaff();
+      // Public customer create OR owner demo historical seed create
+      allow create: if isValidId(orderId)
+        && isValidOrder(incoming())
+        && (
+          (
+            incoming().status == 'New'
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && (
+              incoming().tableId == 'TAKEAWAY'
+              || exists(/databases/$(database)/documents/tables/$(incoming().tableId))
+            )
+          )
+          || (
+            isOwner()
+            && incoming().isDemo == true
+          )
+        );
+      // Action-based update pattern: validation helper wraps entire update block
+      allow update: if isValidId(orderId)
+        && isValidOrder(incoming())
+        && isStaff()
+        && incoming().updatedAt == request.time
+        && incoming().orderCode == existing().orderCode
+        && incoming().tableId == existing().tableId
+        && incoming().createdAt == existing().createdAt
+        && incoming().subtotal == existing().subtotal
+        && incoming().taxAmount == existing().taxAmount
+        && incoming().totalAmount == existing().totalAmount
+        && (
+          // Action: Standard sequential kitchen/staff transition (terminal lock on Completed)
+          (
+            existing().status != 'Completed'
+            && isAllowedStatusTransition(existing().status, incoming().status)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          // Action: Owner override for state correction
+          || (
+            isOwner()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(orderId) && isOwner();
+    }
+
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId);
+      allow list: if resource.data.isDemo is bool;
+      allow create: if isValidId(reviewId)
+        && isValidReview(incoming())
+        && isOwner();
+      allow update: if isValidId(reviewId)
+        && isValidReview(incoming())
+        && isOwner()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['authorName', 'rating', 'comment', 'dishOrdered', 'dateLabel', 'isDemo']);
+      allow delete: if isValidId(reviewId) && isOwner();
+    }
+
+    match /staff/{uid} {
+      allow get: if isValidId(uid) && isVerified() && (request.auth.uid == uid || isOwner());
+      allow list: if resource.data.active is bool && isOwner();
+      allow create: if isValidId(uid)
+        && isValidStaff(incoming())
+        && isOwner();
+      allow update: if isValidId(uid)
+        && isValidStaff(incoming())
+        && isOwner()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'role', 'displayName', 'active']);
+      allow delete: if isValidId(uid) && isOwner();
+    }
+
+    match /meta/{docId} {
+      allow get: if isValidId(docId);
+      allow create: if isValidId(docId)
+        && isValidMeta(incoming())
+        && incoming().seededAt == request.time
+        && isOwner();
+      allow update: if isValidId(docId)
+        && isValidMeta(incoming())
+        && incoming().seededAt == request.time
+        && isOwner()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['seeded', 'seededAt']);
+    }
+  }
+}
