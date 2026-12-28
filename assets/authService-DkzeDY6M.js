@@ -1,0 +1,1 @@
+import{C as e,S as n,i,o,t,w as a}from"./firebase-C69YvHP-.js";var r=e=>n(i,e),s=()=>e(i,o),c=()=>a(i);export{t as BOOTSTRAPPED_ADMIN_EMAIL,s as signInWithGooglePopup,c as signOutCurrentUser,r as watchAuth};
