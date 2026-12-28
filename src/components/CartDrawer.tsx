@@ -23,6 +23,8 @@ export function CartDrawer({ open, onClose, onOrderPlaced, onChangeTable }: Cart
     removeFromCart,
     placeOrder,
     clearToast,
+    isCloudSeeded,
+    demoPreviewMode,
   } = useShakti();
 
   const [customerName, setCustomerName] = useState('');
@@ -281,7 +283,9 @@ export function CartDrawer({ open, onClose, onOrderPlaced, onChangeTable }: Cart
                 {submitting ? 'Sending to the kitchen' : `Place order, ${formatINR(totals.totalAmount)}`}
               </button>
               <p className="text-[11px] text-center text-charcoal-500">
-                Preview only. Pay at the counter.
+                {isCloudSeeded && !demoPreviewMode
+                  ? 'Pay at the counter.'
+                  : 'Preview only. This order won’t reach the shop.'}
               </p>
             </div>
           </form>

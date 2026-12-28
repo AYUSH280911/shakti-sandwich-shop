@@ -11,6 +11,7 @@ import { SignLoader } from './components/NeonSign';
 import { NotFound } from './components/NotFound';
 import { ToastBar } from './components/ToastBar';
 import { ShaktiProvider, useShakti } from './context/ShaktiContext';
+import { BASE } from './lib/base';
 import { hideLoadingScreen } from './lib/loadingScreen';
 
 const KitchenView = lazy(() =>
@@ -43,7 +44,7 @@ function ShaktiShell() {
 }
 
 // The site is one page: its screens are ?view=, so any other path is a wrong address
-const isKnownPath = /^\/(index\.html)?$/.test(window.location.pathname);
+const isKnownPath = [BASE, BASE.slice(0, -1), `${BASE}index.html`].includes(window.location.pathname);
 
 export default function App() {
   useEffect(hideLoadingScreen, []);

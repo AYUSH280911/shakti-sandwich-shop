@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Utensils } from 'lucide-react';
+import { withBase } from '../lib/base';
 
 /**
  * Photos in src/assets/images, besides the shop-*.jpg ones, that have -480, -800 and -1200 WebP copies beside the original.
@@ -17,7 +18,7 @@ const RESIZED = new Set([
 function webpSrcSet(src: string): string | undefined {
   const base = /^(\/src\/assets\/images\/([^/]+))\.jpg$/.exec(src);
   if (!base || !(RESIZED.has(base[2]) || base[2].startsWith('shop-'))) return undefined;
-  return [480, 800, 1200].map((w) => `${base[1]}-${w}.webp ${w}w`).join(', ');
+  return [480, 800, 1200].map((w) => `${withBase(base[1])}-${w}.webp ${w}w`).join(', ');
 }
 
 interface SafeImageProps {
@@ -52,7 +53,7 @@ export function SafeImage({ src, alt, className = '', loading = 'lazy', sizes = 
       decoding="async"
       sizes={sizes}
       srcSet={webpSrcSet(src)}
-      src={src}
+      src={withBase(src)}
       alt={alt}
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}

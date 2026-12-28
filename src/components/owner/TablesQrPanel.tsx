@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { ExternalLink, Plus, Printer, Trash2 } from 'lucide-react';
 import { useShakti } from '../../context/ShaktiContext';
+import { BASE } from '../../lib/base';
 import { diningTableSchema } from '../../lib/validation';
 
 export function TablesQrPanel() {
@@ -133,7 +134,7 @@ export function TablesQrPanel() {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         {tables.map((table) => {
-          const qrUrl = `${window.location.origin}/?table=${table.code}`;
+          const qrUrl = `${window.location.origin}${BASE}?table=${table.code}`;
           return (
             <article
               key={table.id}

@@ -1,6 +1,7 @@
 import { QRCodeSVG } from 'qrcode.react';
 import { QrCode, X } from 'lucide-react';
 import { useShakti } from '../context/ShaktiContext';
+import { BASE } from '../lib/base';
 import { useDialog } from '../lib/useDialog';
 import { usePresence } from '../lib/usePresence';
 
@@ -66,7 +67,7 @@ export function QrTablePickerModal({ open, onClose }: QrTablePickerModalProps) {
 
         <div className="p-6 overflow-y-auto grid grid-cols-2 sm:grid-cols-4 gap-4">
           {activeTables.map((table) => {
-            const url = `${window.location.origin}/?table=${table.code}`;
+            const url = `${window.location.origin}${BASE}?table=${table.code}`;
             const isSelected = selectedTableCode === table.code;
             return (
               <button

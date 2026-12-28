@@ -6,6 +6,8 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
+    // GitHub Pages serves the site from /<repository>/, so its build sets BASE_PATH
+    base: process.env.BASE_PATH || '/',
     plugins: [
       react(),
       tailwindcss(),

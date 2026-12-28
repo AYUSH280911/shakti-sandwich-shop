@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { BASE } from '../lib/base';
 import { SHOP } from '../lib/menuData';
 import { NeonSign } from './NeonSign';
 
@@ -25,7 +26,7 @@ export function NotFound() {
         link may be old or mistyped.
       </p>
       <div className="flex flex-wrap justify-center gap-3 mt-8">
-        <a href="/" className="btn-flame px-6">
+        <a href={BASE} className="btn-flame px-6">
           Open the menu
         </a>
         <a href={SHOP.phoneHref} className="btn-wall px-6">
