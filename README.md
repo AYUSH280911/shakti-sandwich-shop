@@ -5,6 +5,11 @@ customers, and kitchen and owner screens for staff. This is a preview, not the s
 
 Built with React, TypeScript, Vite, Tailwind CSS and Firebase.
 
+## See it live
+
+- https://shakti-sandwich-shop.onrender.com
+- https://ayush280911.github.io/shakti-sandwich-shop/
+
 ## Run it
 
 You need Node.js.
