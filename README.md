@@ -10,6 +10,8 @@ Built with React, TypeScript, Vite, Tailwind CSS and Firebase.
 - https://shakti-sandwich-shop.onrender.com
 - https://ayush280911.github.io/shakti-sandwich-shop/
 
+The Render site rebuilds by itself after each push to `main`. The GitHub Pages copy is updated by hand on the `gh-pages` branch.
+
 ## Run it
 
 You need Node.js.
