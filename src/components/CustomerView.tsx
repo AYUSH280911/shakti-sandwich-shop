@@ -1,12 +1,13 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { MapPin, Minus, Phone, Plus, QrCode, Search, ShoppingBag, Star } from 'lucide-react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { MapPin, Minus, Phone, Plus, QrCode, ReceiptText, Search, ShoppingBag, Star } from 'lucide-react';
 import { useShakti } from '../context/ShaktiContext';
 import { getISTHour } from '../lib/analytics';
 import { SHOP, SHOP_PHOTOS, SIGNS, signForCategory, type SignId } from '../lib/menuData';
 import { calculateCartTotals, formatINR } from '../lib/orders';
-import type { MenuItem } from '../types';
+import { customerStatus } from '../lib/orderTracking';
+import type { MenuItem, OrderStatus } from '../types';
 import { NeonSign } from './NeonSign';
-import { OrderTrackerModal } from './OrderTrackerModal';
+import { OrdersModal } from './OrdersModal';
 import { SafeImage } from './SafeImage';
 
 const loadCartDrawer = () => import('./CartDrawer').then((m) => ({ default: m.CartDrawer }));
@@ -40,7 +41,9 @@ export function CustomerView() {
     cart,
     addToCart,
     updateCartQuantity,
-    activeTrackedOrder,
+    myOrders,
+    setActiveTrackedOrderId,
+    showToast,
     loadingCatalog,
     dataError,
   } = useShakti();
@@ -48,7 +51,7 @@ export function CustomerView() {
   const [sign, setSign] = useState<SignId>('sandwich');
   const [searchQuery, setSearchQuery] = useState('');
   const [cartOpen, setCartOpen] = useState(false);
-  const [trackerOpen, setTrackerOpen] = useState(false);
+  const [ordersOpen, setOrdersOpen] = useState(false);
   const [tablePickerOpen, setTablePickerOpen] = useState(false);
 
   // Once opened, these stay mounted: the cart keeps a half-typed note, and both can animate out
@@ -62,6 +65,25 @@ export function CustomerView() {
     const timer = window.setTimeout(() => void loadCartDrawer().catch(() => undefined), 2500);
     return () => window.clearTimeout(timer);
   }, []);
+
+  const activeOrders = myOrders.filter((o) => o.status !== 'Completed');
+
+  const openOrders = (id: string | null) => {
+    setActiveTrackedOrderId(id);
+    setOrdersOpen(true);
+  };
+
+  // Say when food is ready, even if the customer has gone back to the menu
+  const lastStatus = useRef(new Map<string, OrderStatus>());
+  useEffect(() => {
+    for (const order of myOrders) {
+      const before = lastStatus.current.get(order.id);
+      if (before && before !== 'Ready' && order.status === 'Ready' && !ordersOpen) {
+        showToast(`${customerStatus(order)}: ${order.orderCode}`, 'success');
+      }
+      lastStatus.current.set(order.id, order.status);
+    }
+  }, [myOrders, ordersOpen, showToast]);
 
   const matchedTable = tables.find((t) => t.code === selectedTableCode);
   const hour = getISTHour(new Date());
@@ -175,11 +197,11 @@ export function CustomerView() {
   return (
     <div className="min-h-screen bg-cream-100 text-charcoal-900">
       <header className="relative md:sticky md:top-0 z-30 bg-wall-700 text-white">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-6">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3 sm:gap-6">
           <a href="#top" className="font-display text-3xl leading-none pt-1.5">
             Shakti
           </a>
-          <div className="flex items-center gap-6">
+          <div className="flex items-center gap-1 sm:gap-6">
             <nav aria-label="Storefront navigation" className="hidden md:flex gap-6 text-sm font-medium">
               <a href="#menu" className="nav-link">
                 Menu
@@ -188,6 +210,20 @@ export function CustomerView() {
                 Find us
               </a>
             </nav>
+            <button
+              type="button"
+              onClick={() => openOrders(null)}
+              className="press inline-flex items-center gap-2 px-2 min-h-11 text-sm font-medium cursor-pointer"
+            >
+              <ReceiptText className="hidden sm:block w-4 h-4 shrink-0" />
+              Orders
+              {activeOrders.length > 0 && (
+                <span className="min-w-5 h-5 px-1 rounded-full bg-flame text-charcoal-950 text-xs font-semibold inline-flex items-center justify-center">
+                  {activeOrders.length}
+                  <span className="sr-only"> on the way</span>
+                </span>
+              )}
+            </button>
             <button type="button" onClick={() => setCartOpen(true)} className="btn-flame px-4">
               <ShoppingBag className="w-4 h-4 shrink-0" />
               <span key={cartTotals.itemCount} className="bump">
@@ -299,9 +335,15 @@ export function CustomerView() {
                 <span className="text-saffron-600 underline underline-offset-4">Change</span>
               </button>
 
-              {activeTrackedOrder && (
-                <button type="button" onClick={() => setTrackerOpen(true)} className="btn-dark px-5">
-                  Order {activeTrackedOrder.orderCode}: {activeTrackedOrder.status}
+              {activeOrders.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => openOrders(activeOrders.length === 1 ? activeOrders[0].id : null)}
+                  className="btn-dark px-5"
+                >
+                  {activeOrders.length === 1
+                    ? `Your order: ${customerStatus(activeOrders[0])}`
+                    : `${activeOrders.length} orders on the way`}
                 </button>
               )}
 
@@ -416,12 +458,16 @@ export function CustomerView() {
           <CartDrawer
             open={cartOpen}
             onClose={() => setCartOpen(false)}
-            onOrderPlaced={() => setTrackerOpen(true)}
+            onOrderPlaced={() => setOrdersOpen(true)}
             onChangeTable={() => setTablePickerOpen(true)}
           />
         )}
       </Suspense>
-      <OrderTrackerModal open={trackerOpen} onClose={() => setTrackerOpen(false)} />
+      <OrdersModal
+        open={ordersOpen}
+        onClose={() => setOrdersOpen(false)}
+        onOpenCart={() => setCartOpen(true)}
+      />
       <Suspense fallback={null}>
         {tablePickerUsed && (
           <QrTablePickerModal open={tablePickerOpen} onClose={() => setTablePickerOpen(false)} />

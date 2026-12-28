@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Lock, Play, ShieldCheck } from 'lucide-react';
 import { useShakti } from '../context/ShaktiContext';
+import { isCloudConfigured } from '../lib/cloud';
 import { isDemoLogin } from '../lib/demoLogin';
 
 interface StaffAuthGateProps {
@@ -63,7 +64,7 @@ export function StaffAuthGate({ areaLabel, description }: StaffAuthGateProps) {
             >
               Sign out &amp; switch Google account
             </button>
-          ) : (
+          ) : isCloudConfigured ? (
             <button
               type="button"
               onClick={() => void signInWithGoogle()}
@@ -72,13 +73,15 @@ export function StaffAuthGate({ areaLabel, description }: StaffAuthGateProps) {
               <ShieldCheck className="w-4 h-4 text-saffron-500" />
               Sign in with Google
             </button>
-          )}
+          ) : null}
 
-          <div className="relative py-2 flex items-center">
-            <div className="flex-1 border-t border-cream-200" />
-            <span className="px-3 text-[11px] text-charcoal-400">or use the demo login</span>
-            <div className="flex-1 border-t border-cream-200" />
-          </div>
+          {isCloudConfigured && (
+            <div className="relative py-2 flex items-center">
+              <div className="flex-1 border-t border-cream-200" />
+              <span className="px-3 text-[11px] text-charcoal-400">or use the demo login</span>
+              <div className="flex-1 border-t border-cream-200" />
+            </div>
+          )}
 
           <form onSubmit={openDemo} className="space-y-3">
             <label className="block text-sm font-medium text-charcoal-800">

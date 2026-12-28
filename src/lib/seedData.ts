@@ -333,5 +333,18 @@ export function buildDemoOrders(now: Date = new Date()): Order[] {
     );
   }
 
+  // Today's orders were written for a full day. Before evening some would be in the future,
+  // so place them all in the hours that have already passed.
+  const [ty, tm, td] = todayKey.split('-').map(Number);
+  const dayStartMs = Date.UTC(ty, tm - 1, td) - 5.5 * 60 * 60 * 1000;
+  const minutesAgo = [3, 12, 21, 34, 75, 110, 150, 200];
+  const today = orders.filter((o) => o.dateKeyIST === todayKey);
+  const span = Math.min(1, (now.getTime() - dayStartMs) / (201 * 60 * 1000));
+  today.forEach((o, i) => {
+    o.createdAtMs = Math.floor(now.getTime() - minutesAgo[i] * 60 * 1000 * span);
+    o.updatedAtMs = o.createdAtMs;
+    o.hourIST = getISTHour(o.createdAtMs);
+  });
+
   return orders.sort((a, b) => b.createdAtMs - a.createdAtMs);
 }

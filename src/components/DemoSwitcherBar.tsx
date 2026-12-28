@@ -1,4 +1,4 @@
-import { ChefHat, LayoutDashboard, Store } from 'lucide-react';
+import { ChefHat, LayoutDashboard, LogOut, Store } from 'lucide-react';
 import { useShakti } from '../context/ShaktiContext';
 import type { AppView } from '../types';
 
@@ -9,7 +9,8 @@ const VIEWS: Array<{ id: AppView; label: string; icon: typeof Store }> = [
 ];
 
 export function DemoSwitcherBar() {
-  const { activeView, setActiveView, orders, isLiveCloudActive, demoPreviewMode, isStaff } = useShakti();
+  const { activeView, setActiveView, orders, isLiveCloudActive, demoPreviewMode, setDemoPreviewMode, isStaff } =
+    useShakti();
   // Customers never see this bar. Staff reach it by opening ?view=kitchen or ?view=owner
   if (activeView === 'customer' && !isStaff && !demoPreviewMode) return null;
 
@@ -61,6 +62,20 @@ export function DemoSwitcherBar() {
               </button>
             );
           })}
+          {demoPreviewMode && !isStaff && (
+            <button
+              type="button"
+              onClick={() => {
+                setDemoPreviewMode(false);
+                setActiveView('customer');
+              }}
+              aria-label="Leave the demo"
+              title="Leave the demo"
+              className="inline-flex items-center justify-center w-8 h-8 rounded text-cream-300 hover:text-white hover:bg-charcoal-800 cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+            </button>
+          )}
         </nav>
       </div>
     </div>

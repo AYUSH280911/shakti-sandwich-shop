@@ -32,9 +32,13 @@ export function TablesQrPanel() {
       showToast('A table with that code already exists.', 'info');
       return;
     }
-    await saveTable({ id: parsed.data.code, ...parsed.data });
-    setCode('');
-    setLabel('');
+    try {
+      await saveTable({ id: parsed.data.code, ...parsed.data });
+      setCode('');
+      setLabel('');
+    } catch {
+      showToast('The table was not saved. Try again.', 'error');
+    }
   };
 
   const handleOpenTableMenu = (tableCode: string) => {
@@ -164,7 +168,11 @@ export function TablesQrPanel() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => void deleteTable(table.id)}
+                  onClick={() => {
+                    if (window.confirm(`Delete ${table.label}? Its printed QR code will stop picking the table.`)) {
+                      void deleteTable(table.id);
+                    }
+                  }}
                   aria-label={`Delete ${table.label}`}
                   className="p-2 rounded-lg border border-cream-300 text-charcoal-500 hover:text-red-600 hover:border-red-200 cursor-pointer"
                 >

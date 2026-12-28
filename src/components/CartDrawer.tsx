@@ -48,9 +48,16 @@ export function CartDrawer({ open, onClose, onOrderPlaced, onChangeTable }: Cart
     cart.map((c) => ({ price: c.menuItem.price, quantity: c.quantity })),
   );
 
+  const soldOut = cart.filter((c) => c.menuItem.availability !== 'available');
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setFormError(null);
+
+    if (soldOut.length > 0) {
+      setFormError(`Remove ${soldOut.map((c) => c.menuItem.name).join(', ')} to place your order.`);
+      return;
+    }
 
     const parsed = orderSubmissionSchema.safeParse({
       tableId: matchedTable ? matchedTable.id : 'TAKEAWAY',
@@ -180,6 +187,9 @@ export function CartDrawer({ open, onClose, onOrderPlaced, onChangeTable }: Cart
                     <p className="text-xs text-charcoal-500 mt-0.5 tabular-nums">
                       {formatINR(menuItem.price)} each
                     </p>
+                    {menuItem.availability !== 'available' && (
+                      <p className="text-xs font-semibold text-red-700 mt-0.5">Not available now</p>
+                    )}
                     <div className="flex items-center justify-between mt-2.5">
                       <div className="inline-flex items-center border border-cream-300 rounded-md bg-white">
                         <button

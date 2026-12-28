@@ -160,8 +160,12 @@ export function MenuManagerPanel() {
       showToast('That category already exists.', 'info');
       return;
     }
-    await saveCategory({ id: slug, ...parsed.data });
-    setNewCategoryName('');
+    try {
+      await saveCategory({ id: slug, ...parsed.data });
+      setNewCategoryName('');
+    } catch {
+      showToast('The category was not saved. Try again.', 'error');
+    }
   };
 
   const visibleItems =
@@ -318,7 +322,9 @@ export function MenuManagerPanel() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => void deleteMenuItem(item.id)}
+                        onClick={() => {
+                          if (window.confirm(`Delete ${item.name} from the menu?`)) void deleteMenuItem(item.id);
+                        }}
                         aria-label={`Delete ${item.name}`}
                         className="p-2 rounded-lg text-charcoal-500 hover:text-red-600 hover:bg-red-50 cursor-pointer"
                       >

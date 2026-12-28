@@ -22,8 +22,15 @@ import type {
   Review,
   StaffRole,
 } from '../types';
-import { loadAuth, loadCloud, loadedAuth } from '../lib/cloud';
+import { isCloudConfigured, loadAuth, loadCloud, loadedAuth } from '../lib/cloud';
 import { calculateCartTotals, canTransitionOrderStatus, generateOrderCode } from '../lib/orders';
+import {
+  advancePreviewOrder,
+  isSampleOrder,
+  isStaffScreenOpen,
+  mergeOrders,
+  type StaffScreenMark,
+} from '../lib/orderTracking';
 import { getISTDateKey, getISTHour } from '../lib/analytics';
 import {
   buildDemoOrders,
@@ -36,9 +43,12 @@ import { playKitchenOrderChime } from '../lib/sound';
 
 const LS_KEYS = {
   demoOrders: 'shakti_demo_orders_v2',
-  demoMenu: 'shakti_demo_menu_v2',
-  demoCategories: 'shakti_demo_categories_v2',
-  demoTables: 'shakti_demo_tables_v1',
+  // v3: earlier versions saved a copy of the menu on every visit, which hid later price changes
+  demoMenu: 'shakti_demo_menu_v3',
+  demoCategories: 'shakti_demo_categories_v3',
+  demoTables: 'shakti_demo_tables_v3',
+  cloudOrders: 'shakti_my_cloud_orders_v1',
+  staffScreen: 'shakti_staff_screen_v1',
   activeOrderId: 'shakti_active_order_v2',
   soundEnabled: 'shakti_kds_sound_v1',
   demoPreview: 'shakti_demo_preview_v1',
@@ -74,6 +84,35 @@ function writeStorage(key: string, value: unknown): void {
     // Ignore storage quota errors
   }
 }
+
+/** Saves demo edits, and saves nothing while the menu is untouched, so site updates reach everyone. */
+function writeIfEdited<T>(key: string, value: T, original: T): void {
+  if (value !== original) {
+    writeStorage(key, value);
+    return;
+  }
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Storage is blocked, so there is nothing saved to remove
+  }
+}
+
+/** Orders placed in this browser are kept; the sample ones are rebuilt each day so "today" stays today. */
+function loadLocalOrders(): Order[] {
+  const saved = readStorage<Order[] | null>(LS_KEYS.demoOrders, null);
+  const list = Array.isArray(saved) ? saved.filter((o) => o?.id && Array.isArray(o.items)) : [];
+  const today = getISTDateKey();
+  if (list.some((o) => isSampleOrder(o) && o.dateKeyIST === today)) return list;
+  const fresh = mergeOrders(list.filter((o) => !isSampleOrder(o)), buildDemoOrders());
+  writeStorage(LS_KEYS.demoOrders, fresh);
+  return fresh;
+}
+
+const loadCloudOrders = (): Order[] => {
+  const saved = readStorage<Order[] | null>(LS_KEYS.cloudOrders, null);
+  return Array.isArray(saved) ? saved.filter((o) => o?.id && Array.isArray(o.items)) : [];
+};
 
 export interface ShaktiContextValue {
   // Navigation
@@ -118,8 +157,15 @@ export interface ShaktiContextValue {
   updateCartQuantity: (itemId: string, delta: number) => void;
   removeFromCart: (itemId: string) => void;
   clearCart: () => void;
+  /** Every order placed in this browser, newest first */
+  myOrders: Order[];
   activeTrackedOrder: Order | null;
   setActiveTrackedOrderId: (id: string | null) => void;
+  /** A kitchen or owner screen is open in this browser, so preview orders wait for it */
+  staffScreenOpen: boolean;
+  trackingOffline: boolean;
+  /** Puts a past order back in the cart, and names anything that is no longer sold */
+  reorder: (order: Order) => { added: number; missing: string[] };
   placeOrder: (params: { customerName: string; specialInstructions: string }) => Promise<Order>;
 
   // Kitchen sound
@@ -190,15 +236,32 @@ export function ShaktiProvider({ children }: { children: ReactNode }) {
   const [localTables, setLocalTables] = useState<DiningTable[]>(() =>
     readStorage<DiningTable[]>(LS_KEYS.demoTables, DEMO_TABLES),
   );
-  const [localOrders, setLocalOrders] = useState<Order[]>(() =>
-    readStorage<Order[]>(LS_KEYS.demoOrders, buildDemoOrders()),
-  );
+  const [localOrders, setLocalOrders] = useState<Order[]>(loadLocalOrders);
+  const localOrdersRef = useRef(localOrders);
+
+  /** Always starts from what is saved now, so two open tabs never overwrite each other's orders. */
+  const changeLocalOrders = useCallback((change: (orders: Order[]) => Order[]) => {
+    const next = change(readStorage<Order[]>(LS_KEYS.demoOrders, localOrdersRef.current));
+    writeStorage(LS_KEYS.demoOrders, next);
+    localOrdersRef.current = next;
+    setLocalOrders(next);
+  }, []);
 
   const [savedCart, setCart] = useState<CartItem[]>(readCart);
   const [activeTrackedOrderId, setActiveTrackedOrderIdState] = useState<string | null>(() =>
     readStorage<string | null>(LS_KEYS.activeOrderId, null),
   );
-  const [trackedCloudOrder, setTrackedCloudOrder] = useState<Order | null>(null);
+  const [myCloudOrders, setMyCloudOrders] = useState<Order[]>(loadCloudOrders);
+  const [trackingOffline, setTrackingOffline] = useState(false);
+  const [staffScreenOpen, setStaffScreenOpen] = useState(false);
+
+  const saveMyCloudOrder = useCallback((order: Order) => {
+    const next = [order, ...loadCloudOrders().filter((o) => o.id !== order.id)]
+      .sort((a, b) => b.createdAtMs - a.createdAtMs)
+      .slice(0, 30);
+    writeStorage(LS_KEYS.cloudOrders, next);
+    setMyCloudOrders(next);
+  }, []);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() =>
     readStorage<boolean>(LS_KEYS.soundEnabled, true),
   );
@@ -226,11 +289,19 @@ export function ShaktiProvider({ children }: { children: ReactNode }) {
     const url = new URL(window.location.href);
     if (view === 'customer') {
       url.searchParams.delete('view');
+      url.searchParams.delete('section');
     } else {
       url.searchParams.set('view', view);
     }
     window.history.replaceState({}, '', url.toString());
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const openOwnerSection = useCallback((section: OwnerSection) => {
+    setOwnerSection(section);
+    const url = new URL(window.location.href);
+    url.searchParams.set('section', section);
+    window.history.replaceState({}, '', url.toString());
   }, []);
 
   const setSelectedTableCode = useCallback((code: string) => {
@@ -253,11 +324,14 @@ export function ShaktiProvider({ children }: { children: ReactNode }) {
   const setActiveTrackedOrderId = useCallback((id: string | null) => {
     setActiveTrackedOrderIdState(id);
     writeStorage(LS_KEYS.activeOrderId, id);
-    if (!id) setTrackedCloudOrder(null);
   }, []);
 
   // Auth listener
   useEffect(() => {
+    if (!isCloudConfigured) {
+      setAuthReady(true);
+      return;
+    }
     let cancelled = false;
     let unsub: (() => void) | undefined;
     const handleUser = async (nextUser: User | null, adminEmail: string) => {
@@ -297,6 +371,10 @@ export function ShaktiProvider({ children }: { children: ReactNode }) {
   }, [setDemoPreviewMode]);
 
   const loadCatalog = useCallback(async () => {
+    if (!isCloudConfigured) {
+      setLoadingCatalog(false);
+      return;
+    }
     setLoadingCatalog(true);
     setDataError(null);
     try {
@@ -307,7 +385,7 @@ export function ShaktiProvider({ children }: { children: ReactNode }) {
       setCloudReviews(result.reviews);
       setIsCloudSeeded(result.isSeeded);
     } catch {
-      setDataError('Unable to reach Cloud Firestore catalog right now. Showing clearly labeled sample demo menu.');
+      setDataError('The latest menu could not be loaded, so prices below may be out of date.');
     } finally {
       setLoadingCatalog(false);
     }
@@ -340,27 +418,113 @@ export function ShaktiProvider({ children }: { children: ReactNode }) {
     };
   }, [authReady, isStaff, demoPreviewMode]);
 
-  // Real-time single order tracker for QR customer
+  // Follow every unfinished order this customer sent to the live kitchen, not only the last one
+  const openCloudOrderIds = myCloudOrders
+    .filter((o) => o.status !== 'Completed')
+    .map((o) => o.id)
+    .join(' ');
   useEffect(() => {
-    if (!activeTrackedOrderId || !isCloudSeeded || demoPreviewMode) return;
-    if (localOrders.some((o) => o.id === activeTrackedOrderId)) return;
+    if (!openCloudOrderIds || !isCloudSeeded) return;
     let cancelled = false;
-    let unsub: (() => void) | undefined;
-    const ignore = () => {
-      // Ignore if tracking a local demo order
+    const unsubs: Array<() => void> = [];
+    const onError = () => {
+      if (!cancelled) setTrackingOffline(true);
     };
     loadCloud()
       .then((cloud) => {
-        if (!cancelled) {
-          unsub = cloud.subscribeToSingleOrder(activeTrackedOrderId, setTrackedCloudOrder, ignore);
+        if (cancelled) return;
+        for (const id of openCloudOrderIds.split(' ')) {
+          unsubs.push(
+            cloud.subscribeToSingleOrder(
+              id,
+              (order) => {
+                if (cancelled || !order) return;
+                setTrackingOffline(false);
+                saveMyCloudOrder(order);
+              },
+              onError,
+            ),
+          );
         }
       })
-      .catch(ignore);
+      .catch(onError);
     return () => {
       cancelled = true;
-      unsub?.();
+      unsubs.forEach((stop) => stop());
     };
-  }, [activeTrackedOrderId, isCloudSeeded, demoPreviewMode, localOrders]);
+  }, [openCloudOrderIds, isCloudSeeded, saveMyCloudOrder]);
+
+  // Another tab may be the kitchen, the owner or a second customer: take over what it saved.
+  // Phones freeze hidden tabs and drop the event, so check again whenever this one is shown.
+  useEffect(() => {
+    const pull = (key: string | null) => {
+      const wants = (k: string) => key === null || key === k;
+      if (wants(LS_KEYS.demoOrders)) {
+        const next = readStorage<Order[]>(LS_KEYS.demoOrders, localOrdersRef.current);
+        if (JSON.stringify(next) !== JSON.stringify(localOrdersRef.current)) {
+          localOrdersRef.current = next;
+          setLocalOrders(next);
+        }
+      }
+      if (wants(LS_KEYS.cloudOrders)) setMyCloudOrders(loadCloudOrders());
+      if (wants(LS_KEYS.demoMenu)) setLocalMenuItems(readStorage(LS_KEYS.demoMenu, DEMO_MENU_ITEMS));
+      if (wants(LS_KEYS.demoCategories)) {
+        setLocalCategories(readStorage(LS_KEYS.demoCategories, DEMO_CATEGORIES));
+      }
+      if (wants(LS_KEYS.demoTables)) setLocalTables(readStorage(LS_KEYS.demoTables, DEMO_TABLES));
+      if (wants(LS_KEYS.demoPreview)) setDemoPreviewModeState(readStorage(LS_KEYS.demoPreview, false));
+    };
+    const onStorage = (e: StorageEvent) => pull(e.key);
+    const onShown = () => {
+      if (document.visibilityState === 'visible') pull(null);
+    };
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('pageshow', onShown);
+    document.addEventListener('visibilitychange', onShown);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('pageshow', onShown);
+      document.removeEventListener('visibilitychange', onShown);
+    };
+  }, []);
+
+  // While a demo staff screen is open, it decides when an order moves on
+  const showsDemoStaffScreen = activeView !== 'customer' && demoPreviewMode;
+  useEffect(() => {
+    if (!showsDemoStaffScreen) return;
+    const mark = (open: boolean) =>
+      writeStorage(LS_KEYS.staffScreen, { open, at: Date.now() } satisfies StaffScreenMark);
+    const beat = () => mark(true);
+    const leave = () => mark(false);
+    beat();
+    const timer = window.setInterval(beat, 5000);
+    window.addEventListener('pagehide', leave);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('pagehide', leave);
+      leave();
+    };
+  }, [showsDemoStaffScreen]);
+
+  // Otherwise preview orders move on by the clock, because no real kitchen will ever touch them
+  const hasOpenPreviewOrder = localOrders.some((o) => !isSampleOrder(o) && o.status !== 'Completed');
+  useEffect(() => {
+    if (!hasOpenPreviewOrder) return;
+    const tick = () => {
+      const now = Date.now();
+      const mark = readStorage<StaffScreenMark | null>(LS_KEYS.staffScreen, null);
+      const staffed = isStaffScreenOpen(mark, now);
+      setStaffScreenOpen(staffed);
+      if (staffed) return;
+      const move = (o: Order) => (isSampleOrder(o) ? o : advancePreviewOrder(o, now, mark?.at));
+      if (localOrdersRef.current.some((o) => move(o) !== o)) {
+        changeLocalOrders((prev) => prev.map(move));
+      }
+    };
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [hasOpenPreviewOrder, changeLocalOrders]);
 
   useEffect(() => {
     try {
@@ -372,16 +536,13 @@ export function ShaktiProvider({ children }: { children: ReactNode }) {
 
   // Persist local demo preview state
   useEffect(() => {
-    writeStorage(LS_KEYS.demoOrders, localOrders);
-  }, [localOrders]);
-  useEffect(() => {
-    writeStorage(LS_KEYS.demoMenu, localMenuItems);
+    writeIfEdited(LS_KEYS.demoMenu, localMenuItems, DEMO_MENU_ITEMS);
   }, [localMenuItems]);
   useEffect(() => {
-    writeStorage(LS_KEYS.demoCategories, localCategories);
+    writeIfEdited(LS_KEYS.demoCategories, localCategories, DEMO_CATEGORIES);
   }, [localCategories]);
   useEffect(() => {
-    writeStorage(LS_KEYS.demoTables, localTables);
+    writeIfEdited(LS_KEYS.demoTables, localTables, DEMO_TABLES);
   }, [localTables]);
 
   // Choose active data source cleanly: Live Firestore when seeded/authenticated, Demo Preview otherwise
@@ -404,7 +565,10 @@ export function ShaktiProvider({ children }: { children: ReactNode }) {
     () =>
       savedCart.map((c) => ({
         ...c,
-        menuItem: menuItems.find((m) => m.id === c.menuItem.id) ?? c.menuItem,
+        menuItem: menuItems.find((m) => m.id === c.menuItem.id) ?? {
+          ...c.menuItem,
+          availability: 'unavailable' as const,
+        },
       })),
     [savedCart, menuItems],
   );
@@ -427,13 +591,11 @@ export function ShaktiProvider({ children }: { children: ReactNode }) {
     previousNewIdsRef.current = newIds;
   }, [orders, soundEnabled, activeView]);
 
-  const activeTrackedOrder = useMemo(() => {
-    if (!activeTrackedOrderId) return null;
-    if (trackedCloudOrder && trackedCloudOrder.id === activeTrackedOrderId) {
-      return trackedCloudOrder;
-    }
-    return orders.find((o) => o.id === activeTrackedOrderId) || null;
-  }, [activeTrackedOrderId, trackedCloudOrder, orders]);
+  const myOrders = useMemo(
+    () => mergeOrders(localOrders.filter((o) => !isSampleOrder(o)), myCloudOrders),
+    [localOrders, myCloudOrders],
+  );
+  const activeTrackedOrder = myOrders.find((o) => o.id === activeTrackedOrderId) ?? null;
 
   const signInWithGoogle = useCallback(async () => {
     setAuthError(null);
@@ -492,6 +654,29 @@ export function ShaktiProvider({ children }: { children: ReactNode }) {
 
   const clearCart = useCallback(() => setCart([]), []);
 
+  const reorder = useCallback(
+    (order: Order) => {
+      const missing: string[] = [];
+      const wanted: CartItem[] = [];
+      for (const line of order.items) {
+        const menuItem = menuItems.find((m) => m.id === line.itemId);
+        if (menuItem?.availability === 'available') wanted.push({ menuItem, quantity: line.quantity });
+        else missing.push(line.name);
+      }
+      setCart((prev) => {
+        const next = [...prev];
+        for (const line of wanted) {
+          const i = next.findIndex((c) => c.menuItem.id === line.menuItem.id);
+          if (i < 0) next.push(line);
+          else next[i] = { ...next[i], quantity: Math.min(50, next[i].quantity + line.quantity) };
+        }
+        return next;
+      });
+      return { added: wanted.length, missing };
+    },
+    [menuItems],
+  );
+
   const toggleSound = useCallback(() => {
     setSoundEnabled((prev) => {
       const next = !prev;
@@ -528,9 +713,9 @@ export function ShaktiProvider({ children }: { children: ReactNode }) {
           customerName,
           specialInstructions,
           items: orderItems,
-          isDemo: true,
+          isDemo: false,
         });
-        setTrackedCloudOrder(created);
+        saveMyCloudOrder(created);
         if (isLiveCloudActive) {
           setCloudOrders((prev) => [created, ...prev.filter((o) => o.id !== created.id)]);
         }
@@ -556,7 +741,7 @@ export function ShaktiProvider({ children }: { children: ReactNode }) {
           createdAtMs: now.getTime(),
           updatedAtMs: now.getTime(),
         };
-        setLocalOrders((prev) => [created, ...prev]);
+        changeLocalOrders((prev) => [created, ...prev]);
       }
 
       setCart([]);
@@ -575,6 +760,8 @@ export function ShaktiProvider({ children }: { children: ReactNode }) {
       demoPreviewMode,
       cloudTables,
       isLiveCloudActive,
+      saveMyCloudOrder,
+      changeLocalOrders,
       setActiveTrackedOrderId,
       soundEnabled,
       activeView,
@@ -600,13 +787,13 @@ export function ShaktiProvider({ children }: { children: ReactNode }) {
         }
       } else {
         const nowMs = Date.now();
-        setLocalOrders((prev) =>
+        changeLocalOrders((prev) =>
           prev.map((o) => (o.id === orderId ? { ...o, status: nextStatus, updatedAtMs: nowMs } : o)),
         );
       }
       showToast(`Order ${target.orderCode} marked ${nextStatus}.`, 'success');
     },
-    [orders, isLiveCloudActive, showToast],
+    [orders, isLiveCloudActive, changeLocalOrders, showToast],
   );
 
   const saveMenuItem = useCallback(
@@ -632,15 +819,24 @@ export function ShaktiProvider({ children }: { children: ReactNode }) {
     async (itemId: string, availability: ItemAvailability) => {
       const found = menuItems.find((i) => i.id === itemId);
       if (!found) return;
-      await saveMenuItem({ ...found, availability });
+      try {
+        await saveMenuItem({ ...found, availability });
+      } catch {
+        showToast(`${found.name} was not updated. Try again.`, 'error');
+      }
     },
-    [menuItems, saveMenuItem],
+    [menuItems, saveMenuItem, showToast],
   );
 
   const deleteMenuItem = useCallback(
     async (itemId: string) => {
       if (isLiveCloudActive && isOwner) {
-        await (await loadCloud()).deleteMenuItemInFirestore(itemId);
+        try {
+          await (await loadCloud()).deleteMenuItemInFirestore(itemId);
+        } catch {
+          showToast('The item was not deleted. Try again.', 'error');
+          return;
+        }
         setCloudMenuItems((prev) => prev.filter((i) => i.id !== itemId));
       } else {
         setLocalMenuItems((prev) => prev.filter((i) => i.id !== itemId));
@@ -678,7 +874,12 @@ export function ShaktiProvider({ children }: { children: ReactNode }) {
   const deleteCategory = useCallback(
     async (categoryId: string) => {
       if (isLiveCloudActive && isOwner) {
-        await (await loadCloud()).deleteCategoryInFirestore(categoryId);
+        try {
+          await (await loadCloud()).deleteCategoryInFirestore(categoryId);
+        } catch {
+          showToast('The category was not deleted. Try again.', 'error');
+          return;
+        }
         setCloudCategories((prev) => prev.filter((c) => c.id !== categoryId));
       } else {
         setLocalCategories((prev) => prev.filter((c) => c.id !== categoryId));
@@ -716,7 +917,12 @@ export function ShaktiProvider({ children }: { children: ReactNode }) {
   const deleteTable = useCallback(
     async (tableId: string) => {
       if (isLiveCloudActive && isOwner) {
-        await (await loadCloud()).deleteTableInFirestore(tableId);
+        try {
+          await (await loadCloud()).deleteTableInFirestore(tableId);
+        } catch {
+          showToast('The table was not deleted. Try again.', 'error');
+          return;
+        }
         setCloudTables((prev) => prev.filter((t) => t.id !== tableId));
       } else {
         setLocalTables((prev) => prev.filter((t) => t.id !== tableId));
@@ -753,16 +959,16 @@ export function ShaktiProvider({ children }: { children: ReactNode }) {
     setLocalCategories(DEMO_CATEGORIES);
     setLocalMenuItems(DEMO_MENU_ITEMS);
     setLocalTables(DEMO_TABLES);
-    setLocalOrders(buildDemoOrders());
+    changeLocalOrders(() => buildDemoOrders());
     setActiveTrackedOrderId(null);
     showToast('Interactive demo data reset to fresh sample state.', 'info');
-  }, [setActiveTrackedOrderId, showToast]);
+  }, [changeLocalOrders, setActiveTrackedOrderId, showToast]);
 
   const value: ShaktiContextValue = {
     activeView,
     setActiveView,
     ownerSection,
-    setOwnerSection,
+    setOwnerSection: openOwnerSection,
     selectedTableCode,
     setSelectedTableCode,
     authReady,
@@ -792,8 +998,12 @@ export function ShaktiProvider({ children }: { children: ReactNode }) {
     updateCartQuantity,
     removeFromCart,
     clearCart,
+    myOrders,
     activeTrackedOrder,
     setActiveTrackedOrderId,
+    staffScreenOpen,
+    trackingOffline,
+    reorder,
     placeOrder,
     soundEnabled,
     toggleSound,
